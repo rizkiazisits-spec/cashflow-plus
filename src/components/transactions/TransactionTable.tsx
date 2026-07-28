@@ -1,5 +1,5 @@
 import { Transaction } from '@/types/transaction'
-import { Pencil, Trash2, ArrowUpDown } from 'lucide-react'
+import { Pencil, Trash2, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface TransactionTableProps {
@@ -7,6 +7,8 @@ interface TransactionTableProps {
   onEdit: (transaction: Transaction) => void
   onDelete: (id: string) => void
   onSort: (field: 'date' | 'amount') => void
+  sortField?: 'date' | 'amount'
+  sortDirection?: 'asc' | 'desc'
 }
 
 function TransactionTable({
@@ -14,6 +16,8 @@ function TransactionTable({
   onEdit,
   onDelete,
   onSort,
+  sortField,
+  sortDirection,
 }: TransactionTableProps) {
   if (transactions.length === 0) {
     return (
@@ -39,6 +43,17 @@ function TransactionTable({
     return `Rp ${amount.toLocaleString('id-ID')}`
   }
 
+  const renderSortIcon = (field: 'date' | 'amount') => {
+    if (sortField !== field) {
+      return <ArrowUpDown className="h-3 w-3 opacity-50 group-hover:opacity-100" />
+    }
+    return sortDirection === 'asc' ? (
+      <ArrowUp className="h-3 w-3 text-blue-600 dark:text-blue-400 font-bold" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-blue-600 dark:text-blue-400 font-bold" />
+    )
+  }
+
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
       <div className="overflow-x-auto">
@@ -57,7 +72,7 @@ function TransactionTable({
               >
                 <span className="flex items-center gap-1">
                   Tanggal
-                  <ArrowUpDown className="h-3 w-3 opacity-50 group-hover:opacity-100" />
+                  {renderSortIcon('date')}
                 </span>
               </th>
               <th
@@ -66,7 +81,7 @@ function TransactionTable({
               >
                 <span className="flex items-center justify-end gap-1">
                   Nominal
-                  <ArrowUpDown className="h-3 w-3 opacity-50 group-hover:opacity-100" />
+                  {renderSortIcon('amount')}
                 </span>
               </th>
               <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">

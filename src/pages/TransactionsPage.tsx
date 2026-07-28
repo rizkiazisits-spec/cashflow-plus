@@ -46,17 +46,31 @@ function TransactionsPage() {
     if (filterType !== 'all') {
       filtered = filtered.filter((tx) => tx.type === filterType)
     }
+
     filtered.sort((a, b) => {
       if (sortField === 'date') {
-        return sortDirection === 'asc'
-          ? new Date(a.date).getTime() - new Date(b.date).getTime()
-          : new Date(b.date).getTime() - new Date(a.date).getTime()
+        const timeA = new Date(a.date).getTime()
+        const timeB = new Date(b.date).getTime()
+
+        if (timeA !== timeB) {
+          return sortDirection === 'asc' ? timeA - timeB : timeB - timeA
+        }
+
+        // Tie-breaker: jika tanggal sama, urutkan berdasarkan createdAt descending (paling baru dibuat di atas)
+        const createdA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+        const createdB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+        return createdB - createdA
       } else {
-        return sortDirection === 'asc'
-          ? a.amount - b.amount
-          : b.amount - a.amount
+        const diff = sortDirection === 'asc' ? a.amount - b.amount : b.amount - a.amount
+        if (diff !== 0) return diff
+
+        // Tie-breaker nominal: berdasarkan tanggal descending
+        const timeA = new Date(a.date).getTime()
+        const timeB = new Date(b.date).getTime()
+        return timeB - timeA
       }
     })
+
     return filtered
   }, [transactions, searchQuery, filterCategory, filterType, sortField, sortDirection])
 
@@ -137,6 +151,8 @@ function TransactionsPage() {
           }}
           onDelete={handleDeleteTransaction}
           onSort={handleSort}
+          sortField={sortField}
+          sortDirection={sortDirection}
         />
       </div>
 

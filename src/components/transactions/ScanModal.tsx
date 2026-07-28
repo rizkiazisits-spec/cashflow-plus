@@ -3,22 +3,40 @@ import { X, Upload, Camera, Loader2, Sparkles, AlertCircle, Check, FileText } fr
 import { useScanReceipt } from '@/hooks/useScanReceipt'
 import Input from '@/components/ui/Input'
 import InputCurrency from '@/components/ui/InputCurrency'
+import { cn } from '@/lib/utils'
+
+export const defaultCategories = {
+  income: ['Pemasukan', 'Gaji', 'Bonus', 'Investasi', 'Lainnya'],
+  expense: ['Kebutuhan', 'Makanan', 'Transport', 'Pengeluaran', 'Hiburan', 'Lainnya'],
+}
+
+export interface ScanResultAppliedData {
+  amount: number
+  date: string
+  description: string
+  type: 'income' | 'expense'
+  category: string
+}
 
 interface ScanModalProps {
   isOpen: boolean
   onClose: () => void
-  onApply: (data: { amount: number; date: string; description: string }) => void
+  onApply: (data: ScanResultAppliedData) => Promise<void> | void
 }
 
 export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState<boolean>(false)
+  const [isSaving, setIsSaving] = useState<boolean>(false)
   const [scanResult, setScanResult] = useState<{
     amount: number
     date: string
     description: string
   } | null>(null)
+
+  const [selectedType, setSelectedType] = useState<'income' | 'expense'>('expense')
+  const [selectedCategory, setSelectedCategory] = useState<string>('')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
@@ -72,6 +90,7 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
     try {
       const result = await scanReceipt(selectedFile)
       setScanResult(result)
+      setSelectedCategory('')
     } catch {
       // Error handled in hook
     }
@@ -82,12 +101,50 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
     setPreviewUrl(null)
     setScanResult(null)
     setError(null)
+    setSelectedType('expense')
+    setSelectedCategory('')
+    setIsSaving(false)
   }
 
-  const handleApplyResult = () => {
-    if (scanResult) {
-      onApply(scanResult)
+  const handleTypeChange = (type: 'income' | 'expense') => {
+    setSelectedType(type)
+    if (!defaultCategories[type].includes(selectedCategory)) {
+      setSelectedCategory('')
+    }
+  }
+
+  const handleApplyResult = async () => {
+    if (!scanResult) return
+    if (!selectedCategory) {
+      setError('Pilih tipe dan kategori terlebih dahulu')
+      return
+    }
+
+    try {
+      setIsSaving(true)
+      console.log('[ScanModal] Sending scan result to parent:', {
+        amount: scanResult.amount,
+        date: scanResult.date,
+        description: scanResult.description,
+        type: selectedType,
+        category: selectedCategory,
+      })
+
+      await onApply({
+        amount: scanResult.amount,
+        date: scanResult.date,
+        description: scanResult.description,
+        type: selectedType,
+        category: selectedCategory,
+      })
+
       handleCloseModal()
+    } catch (err: unknown) {
+      console.error('[ScanModal] Error applying scan result:', err)
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan transaksi.'
+      setError(msg)
+    } finally {
+      setIsSaving(false)
     }
   }
 
@@ -97,6 +154,7 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
   }
 
   const apiKeyMissing = !import.meta.env.VITE_DEEPSEEK_API_KEY
+  const isCategoryValid = Boolean(selectedCategory && selectedCategory.trim() !== '')
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -139,7 +197,7 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
           <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-start gap-2.5 text-rose-800 dark:text-rose-300 text-xs">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <div className="flex-1">
-              <p className="font-semibold">Gagal Mengolah Struk</p>
+              <p className="font-semibold">Terjadi Kesalahan</p>
               <p className="mt-0.5 text-rose-700 dark:text-rose-400">{error}</p>
             </div>
           </div>
@@ -244,7 +302,7 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
                 </div>
               )}
 
-              {/* Result Editing Form */}
+              {/* Result Editing Form & Type/Category Selection */}
               {scanResult && (
                 <div className="space-y-3 p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 animate-in fade-in duration-300">
                   <div className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 text-xs font-semibold pb-1">
@@ -271,6 +329,67 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
                       onChange={(e) => setScanResult({ ...scanResult, date: e.target.value })}
                     />
                   </div>
+
+                  {/* Form Tipe & Kategori */}
+                  <div className="pt-2 border-t border-emerald-200/60 dark:border-emerald-900/40 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                          Tipe Transaksi
+                        </label>
+                        <div className="flex rounded-lg border border-gray-200 dark:border-gray-700 p-1 bg-white dark:bg-gray-800">
+                          <button
+                            type="button"
+                            onClick={() => handleTypeChange('income')}
+                            className={cn(
+                              'flex-1 rounded-md py-1.5 text-xs font-medium transition-colors',
+                              selectedType === 'income'
+                                ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-semibold'
+                                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                            )}
+                          >
+                            Pemasukan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleTypeChange('expense')}
+                            className={cn(
+                              'flex-1 rounded-md py-1.5 text-xs font-medium transition-colors',
+                              selectedType === 'expense'
+                                ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-semibold'
+                                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                            )}
+                          >
+                            Pengeluaran
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                          Kategori <span className="text-rose-500">*</span>
+                        </label>
+                        <select
+                          value={selectedCategory}
+                          onChange={(e) => setSelectedCategory(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white"
+                        >
+                          <option value="">Pilih kategori</option>
+                          {defaultCategories[selectedType].map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {!isCategoryValid && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                        * Pilih tipe dan kategori terlebih dahulu
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -282,7 +401,7 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
           <button
             type="button"
             onClick={handleCloseModal}
-            disabled={loading}
+            disabled={loading || isSaving}
             className="rounded-xl px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
           >
             Batal
@@ -313,10 +432,20 @@ export default function ScanModal({ isOpen, onClose, onApply }: ScanModalProps) 
             <button
               type="button"
               onClick={handleApplyResult}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-emerald-500/25 transition-all"
+              disabled={!isCategoryValid || isSaving}
+              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-emerald-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Check className="h-4 w-4" />
-              Gunakan Hasil Scan
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Menyimpan...
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4" />
+                  Gunakan Hasil Scan
+                </>
+              )}
             </button>
           )}
         </div>

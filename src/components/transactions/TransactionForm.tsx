@@ -7,7 +7,7 @@ import { Transaction, TransactionInput } from '@/types/transaction'
 import Input from '@/components/ui/Input'
 import InputCurrency from '@/components/ui/InputCurrency'
 import { cn } from '@/lib/utils'
-import ScanModal from './ScanModal'
+import ScanModal, { ScanResultAppliedData, defaultCategories } from './ScanModal'
 
 const transactionSchema = z.object({
   title: z.string().min(1, 'Judul wajib diisi'),
@@ -23,13 +23,8 @@ type TransactionFormData = z.infer<typeof transactionSchema>
 interface TransactionFormProps {
   isOpen: boolean
   onClose: () => void
-  onSubmit: (data: TransactionInput) => void
+  onSubmit: (data: TransactionInput) => Promise<void> | void
   initialData?: Transaction | null
-}
-
-const defaultCategories = {
-  income: ['Pemasukan', 'Gaji', 'Bonus', 'Investasi', 'Lainnya'],
-  expense: ['Kebutuhan', 'Makanan', 'Transport', 'Pengeluaran', 'Hiburan', 'Lainnya'],
 }
 
 function TransactionForm({
@@ -78,22 +73,42 @@ function TransactionForm({
     }
   }, [isOpen, reset])
 
-  const handleFormSubmit = (data: TransactionFormData) => {
-    onSubmit({
-      title: data.title,
-      amount: data.amount,
-      type: data.type,
-      category: data.category,
-      date: new Date(data.date).toISOString(),
-      description: data.description,
-    })
-    onClose()
+  const handleFormSubmit = async (data: TransactionFormData) => {
+    console.log('[TransactionForm] Submitting transaction to Supabase:', data)
+    try {
+      await onSubmit({
+        title: data.title,
+        amount: data.amount,
+        type: data.type,
+        category: data.category,
+        date: new Date(data.date).toISOString(),
+        description: data.description,
+      })
+      onClose()
+    } catch (err) {
+      console.error('[TransactionForm] Error in onSubmit handler:', err)
+      throw err
+    }
   }
 
-  const handleApplyScanResult = (scanData: { amount: number; date: string; description: string }) => {
-    setValue('title', scanData.description, { shouldValidate: true })
-    setValue('amount', scanData.amount, { shouldValidate: true })
-    setValue('date', scanData.date, { shouldValidate: true })
+  const handleSaveScanResult = async (scanData: ScanResultAppliedData) => {
+    console.log('[TransactionForm] handleSaveScanResult received:', scanData)
+    try {
+      // 1. Populate all fields into react-hook-form state
+      setValue('title', scanData.description || 'Struk Transaksi', { shouldValidate: true })
+      setValue('amount', scanData.amount, { shouldValidate: true })
+      setValue('date', scanData.date, { shouldValidate: true })
+      setValue('type', scanData.type, { shouldValidate: true })
+      setValue('category', scanData.category, { shouldValidate: true })
+      setValue('description', scanData.description || '', { shouldValidate: true })
+
+      // 2. Trigger form submission directly
+      await handleSubmit(handleFormSubmit)()
+      setIsScanModalOpen(false)
+    } catch (err) {
+      console.error('[TransactionForm] Error executing scan auto-submit:', err)
+      throw err
+    }
   }
 
   if (!isOpen) return null
@@ -142,7 +157,7 @@ function TransactionForm({
                 <div className="flex rounded-lg border border-gray-200 dark:border-gray-700 p-1 bg-gray-50/50 dark:bg-gray-800/50">
                   <button
                     type="button"
-                    onClick={() => setValue('type', 'income')}
+                    onClick={() => setValue('type', 'income', { shouldValidate: true })}
                     className={cn(
                       'flex-1 rounded-md py-1.5 text-xs font-medium transition-colors',
                       selectedType === 'income'
@@ -154,7 +169,7 @@ function TransactionForm({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setValue('type', 'expense')}
+                    onClick={() => setValue('type', 'expense', { shouldValidate: true })}
                     className={cn(
                       'flex-1 rounded-md py-1.5 text-xs font-medium transition-colors',
                       selectedType === 'expense'
@@ -171,7 +186,7 @@ function TransactionForm({
               <InputCurrency
                 label="Nominal"
                 value={amountValue}
-                onValueChange={(val) => setValue('amount', val || 0)}
+                onValueChange={(val) => setValue('amount', val || 0, { shouldValidate: true })}
                 error={errors.amount?.message}
               />
             </div>
@@ -241,7 +256,7 @@ function TransactionForm({
       <ScanModal
         isOpen={isScanModalOpen}
         onClose={() => setIsScanModalOpen(false)}
-        onApply={handleApplyScanResult}
+        onApply={handleSaveScanResult}
       />
     </>
   )

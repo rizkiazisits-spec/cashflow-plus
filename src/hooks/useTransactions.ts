@@ -3,13 +3,14 @@ import { supabase } from '@/lib/supabase'
 import { Transaction, TransactionInput } from '@/types/transaction'
 import { useAuth } from '@/contexts/AuthContext'
 
-// Fetch semua transaksi milik user
+// Fetch semua transaksi milik user (order by date desc, then created_at desc)
 const fetchTransactions = async (userId: string): Promise<Transaction[]> => {
   const { data, error } = await supabase
     .from('transactions')
     .select('*')
     .eq('user_id', userId)
     .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
 
   if (error) throw new Error(error.message)
   return data.map((item: any) => ({

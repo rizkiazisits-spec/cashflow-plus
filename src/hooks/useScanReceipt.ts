@@ -17,13 +17,15 @@ export function useScanReceipt() {
     try {
       const apiKey = import.meta.env.VITE_DEEPSEEK_API_KEY
       if (!apiKey || apiKey.trim() === '') {
-        throw new Error('API key tidak ditemukan. Pastikan VITE_DEEPSEEK_API_KEY telah diatur.')
+        throw new Error('API key tidak ditemukan. Pastikan VITE_DEEPSEEK_API_KEY telah diatur di environment variable.')
       }
 
       setStatusText('Membaca teks dari gambar (OCR)...')
       
-      // 1. Run Tesseract OCR
+      // 1. Run Tesseract OCR with CDN workerPath & corePath to avoid CSP blob worker issues
       const ocrResult = await Tesseract.recognize(imageFile, 'ind', {
+        workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
+        corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core.wasm.js',
         logger: (m) => {
           if (m.status === 'recognizing text') {
             setProgress(Math.round((m.progress || 0) * 100))
