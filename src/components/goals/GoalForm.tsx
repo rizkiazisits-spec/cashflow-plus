@@ -16,10 +16,12 @@ const goalSchema = z.object({
 
 type GoalFormData = z.infer<typeof goalSchema>
 
+const emptyValues: GoalFormData = { name: '', targetAmount: 0, deadline: '', description: '' }
+
 interface GoalFormProps {
   isOpen: boolean
   onClose: () => void
-  onSubmit: (data: GoalInput) => void
+  onSubmit: (data: GoalInput) => Promise<void>
   initialData?: Goal | null
 }
 
@@ -30,41 +32,43 @@ function GoalForm({ isOpen, onClose, onSubmit, initialData }: GoalFormProps) {
     reset,
     watch,
     setValue,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<GoalFormData>({
     resolver: zodResolver(goalSchema),
-    defaultValues: {
-      targetAmount: 0,
-    },
+    defaultValues: emptyValues,
   })
 
   const targetAmountValue = watch('targetAmount')
 
   useEffect(() => {
-    if (initialData) {
-      reset({
-        name: initialData.name,
-        targetAmount: initialData.targetAmount,
-        deadline: initialData.deadline.split('T')[0],
-        description: initialData.description || '',
+    if (!isOpen) return
+    reset(
+      initialData
+        ? {
+            name: initialData.name,
+            targetAmount: initialData.targetAmount,
+            deadline: initialData.deadline.split('T')[0],
+            description: initialData.description || '',
+          }
+        : emptyValues
+    )
+  }, [isOpen, initialData, reset])
+
+  const handleFormSubmit = async (data: GoalFormData) => {
+    try {
+      await onSubmit({
+        name: data.name,
+        targetAmount: data.targetAmount,
+        deadline: new Date(data.deadline).toISOString(),
+        description: data.description,
+      })
+      onClose()
+    } catch (err) {
+      setError('root', {
+        message: err instanceof Error ? err.message : 'Target gagal disimpan. Silakan coba lagi.',
       })
     }
-  }, [initialData, reset])
-
-  useEffect(() => {
-    if (!isOpen) {
-      reset()
-    }
-  }, [isOpen, reset])
-
-  const handleFormSubmit = (data: GoalFormData) => {
-    onSubmit({
-      name: data.name,
-      targetAmount: data.targetAmount,
-      deadline: new Date(data.deadline).toISOString(),
-      description: data.description,
-    })
-    onClose()
   }
 
   if (!isOpen) return null
@@ -78,6 +82,7 @@ function GoalForm({ isOpen, onClose, onSubmit, initialData }: GoalFormProps) {
           </h3>
           <button
             onClick={onClose}
+            disabled={isSubmitting}
             className="rounded-lg p-1.5 text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
           >
             <X className="h-5 w-5" />
@@ -118,11 +123,18 @@ function GoalForm({ isOpen, onClose, onSubmit, initialData }: GoalFormProps) {
             />
           </div>
 
+          {errors.root && (
+            <p role="alert" className="text-sm text-red-500 dark:text-red-400">
+              {errors.root.message}
+            </p>
+          )}
+
           <div className="flex gap-3 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-gray-200 dark:border-gray-700 py-2.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              disabled={isSubmitting}
+              className="flex-1 rounded-xl border border-gray-200 dark:border-gray-700 py-2.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
             >
               Batal
             </button>

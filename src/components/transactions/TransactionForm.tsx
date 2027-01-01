@@ -20,6 +20,15 @@ const transactionSchema = z.object({
 
 type TransactionFormData = z.infer<typeof transactionSchema>
 
+const getEmptyValues = (): TransactionFormData => ({
+  title: '',
+  amount: 0,
+  type: 'expense',
+  category: '',
+  date: new Date().toISOString().split('T')[0],
+  description: '',
+})
+
 interface TransactionFormProps {
   isOpen: boolean
   onClose: () => void
@@ -44,34 +53,27 @@ function TransactionForm({
     formState: { errors, isSubmitting },
   } = useForm<TransactionFormData>({
     resolver: zodResolver(transactionSchema),
-    defaultValues: {
-      type: 'expense',
-      date: new Date().toISOString().split('T')[0],
-      amount: 0,
-    },
+    defaultValues: getEmptyValues(),
   })
 
   const selectedType = watch('type')
   const amountValue = watch('amount')
 
   useEffect(() => {
-    if (initialData) {
-      reset({
-        title: initialData.title,
-        amount: initialData.amount,
-        type: initialData.type,
-        category: initialData.category,
-        date: initialData.date.split('T')[0],
-        description: initialData.description || '',
-      })
-    }
-  }, [initialData, reset])
-
-  useEffect(() => {
-    if (!isOpen) {
-      reset()
-    }
-  }, [isOpen, reset])
+    if (!isOpen) return
+    reset(
+      initialData
+        ? {
+            title: initialData.title,
+            amount: initialData.amount,
+            type: initialData.type,
+            category: initialData.category,
+            date: initialData.date.split('T')[0],
+            description: initialData.description || '',
+          }
+        : getEmptyValues()
+    )
+  }, [isOpen, initialData, reset])
 
   const handleFormSubmit = async (data: TransactionFormData) => {
     console.log('[TransactionForm] Submitting transaction to Supabase:', data)

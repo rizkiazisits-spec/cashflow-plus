@@ -112,6 +112,7 @@ export function useGroups() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['groups', userId] })
       queryClient.invalidateQueries({ queryKey: ['transactions', userId] })
+      queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
     },
   })
 

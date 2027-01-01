@@ -22,6 +22,12 @@ const fetchBudgets = async (userId: string): Promise<Budget[]> => {
   }))
 }
 
+// 23505 = unique_violation: satu budget per kategori per bulan.
+const saveErrorMessage = (code: string) =>
+  code === '23505'
+    ? 'Budget untuk kategori dan bulan ini sudah ada. Silakan edit budget yang lama.'
+    : 'Budget gagal disimpan. Periksa koneksi internet Anda lalu coba lagi.'
+
 const addBudget = async (userId: string, input: BudgetInput) => {
   const { data, error } = await supabase
     .from('budgets')
@@ -30,12 +36,11 @@ const addBudget = async (userId: string, input: BudgetInput) => {
       category: input.category,
       amount: input.amount,
       month: input.month,
-      spent: 0,
     })
     .select()
     .single()
 
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(saveErrorMessage(error.code))
   return data as Budget
 }
 
@@ -51,7 +56,7 @@ const editBudget = async (id: string, userId: string, input: Partial<BudgetInput
     .select()
     .single()
 
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(saveErrorMessage(error.code))
   return data as Budget
 }
 
@@ -64,29 +69,6 @@ const deleteBudget = async (id: string, userId: string) => {
 
   if (error) throw new Error(error.message)
   return id
-}
-
-// Update spent amount (dipanggil saat transaksi ditambahkan/dihapus)
-const updateBudgetSpent = async (category: string, month: string, userId: string, delta: number) => {
-  // Ambil budget yang sesuai
-  const { data: existing } = await supabase
-    .from('budgets')
-    .select('id, spent')
-    .eq('user_id', userId)
-    .eq('category', category)
-    .eq('month', month)
-    .single()
-
-  if (!existing) return
-
-  const newSpent = Math.max(0, existing.spent + delta)
-  const { error } = await supabase
-    .from('budgets')
-    .update({ spent: newSpent, updated_at: new Date().toISOString() })
-    .eq('id', existing.id)
-    .eq('user_id', userId)
-
-  if (error) throw new Error(error.message)
 }
 
 export function useBudgets() {
@@ -106,6 +88,8 @@ export function useBudgets() {
 
   const addMutation = useMutation({
     mutationFn: (input: BudgetInput) => addBudget(userId!, input),
+    // Saat offline langsung gagal, bukan menunggu tanpa kabar.
+    networkMode: 'always',
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
     },
@@ -114,6 +98,7 @@ export function useBudgets() {
   const editMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<BudgetInput> }) =>
       editBudget(id, userId!, data),
+    networkMode: 'always',
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
     },
@@ -126,12 +111,6 @@ export function useBudgets() {
     },
   })
 
-  const updateSpent = async (category: string, delta: number) => {
-    const month = new Date().toISOString().slice(0, 7)
-    await updateBudgetSpent(category, month, userId!, delta)
-    queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
-  }
-
   return {
     budgets,
     isLoading,
@@ -139,7 +118,6 @@ export function useBudgets() {
     addBudget: addMutation.mutateAsync,
     editBudget: editMutation.mutateAsync,
     deleteBudget: deleteMutation.mutateAsync,
-    updateSpent,
     getBudgetByCategory: (category: string) => budgets.find((b) => b.category === category),
   }
 }

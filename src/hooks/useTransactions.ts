@@ -143,6 +143,7 @@ export function useTransactions() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey })
+      queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
     },
   })
 
@@ -154,6 +155,7 @@ export function useTransactions() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey })
+      queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
     },
   })
 
@@ -177,6 +179,7 @@ export function useTransactions() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey })
+      queryClient.invalidateQueries({ queryKey: ['budgets', userId] })
     },
   })
 

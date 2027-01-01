@@ -23,6 +23,8 @@ const fetchGoals = async (userId: string): Promise<Goal[]> => {
   }))
 }
 
+const SAVE_ERROR_MESSAGE = 'Target gagal disimpan. Periksa koneksi internet Anda lalu coba lagi.'
+
 const addGoal = async (userId: string, input: GoalInput) => {
   const { data, error } = await supabase
     .from('goals')
@@ -37,7 +39,7 @@ const addGoal = async (userId: string, input: GoalInput) => {
     .select()
     .single()
 
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(SAVE_ERROR_MESSAGE)
   return data as Goal
 }
 
@@ -45,7 +47,10 @@ const editGoal = async (id: string, userId: string, input: Partial<GoalInput>) =
   const { data, error } = await supabase
     .from('goals')
     .update({
-      ...input,
+      name: input.name,
+      target_amount: input.targetAmount,
+      deadline: input.deadline,
+      description: input.description === undefined ? undefined : input.description || null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
@@ -53,7 +58,7 @@ const editGoal = async (id: string, userId: string, input: Partial<GoalInput>) =
     .select()
     .single()
 
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(SAVE_ERROR_MESSAGE)
   return data as Goal
 }
 
@@ -112,6 +117,8 @@ export function useGoals() {
 
   const addMutation = useMutation({
     mutationFn: (input: GoalInput) => addGoal(userId!, input),
+    // Saat offline langsung gagal, bukan menunggu tanpa kabar.
+    networkMode: 'always',
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['goals', userId] })
     },
@@ -120,6 +127,7 @@ export function useGoals() {
   const editMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<GoalInput> }) =>
       editGoal(id, userId!, data),
+    networkMode: 'always',
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['goals', userId] })
     },

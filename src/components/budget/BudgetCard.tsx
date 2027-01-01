@@ -10,9 +10,9 @@ interface BudgetCardProps {
 }
 
 function BudgetCard({ budget, onEdit, onDelete }: BudgetCardProps) {
-  const percentage = Math.min((budget.spent / budget.amount) * 100, 100)
-  const isOverBudget = percentage > 100
-  const isNearLimit = percentage >= 80 && percentage <= 100
+  const percentage = (budget.spent / budget.amount) * 100
+  const isOverBudget = budget.spent > budget.amount
+  const isNearLimit = percentage >= 80 && !isOverBudget
 
   const getProgressColor = () => {
     if (isOverBudget) return 'bg-rose-500'
