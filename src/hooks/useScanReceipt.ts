@@ -1,6 +1,47 @@
 import { useState, useCallback } from 'react'
 import Tesseract from 'tesseract.js'
+import { supabase } from '@/lib/supabase'
 import { receiptScanSchema, ReceiptScanData } from '@/lib/validations/receipt'
+
+// Hanya pesan dari ScanError yang aman ditampilkan; error lain bisa berisi teks teknis.
+class ScanError extends Error {}
+
+async function requestExtraction(text: string): Promise<ReceiptScanData> {
+  const { data } = await supabase.auth.getSession()
+  const accessToken = data.session?.access_token
+  if (!accessToken) {
+    throw new ScanError('Sesi Anda sudah berakhir. Silakan login kembali.')
+  }
+
+  let response: Response
+  try {
+    response = await fetch('/api/scan-receipt', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ text }),
+    })
+  } catch {
+    throw new ScanError('Tidak bisa terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.')
+  }
+
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new ScanError(
+      typeof payload?.error === 'string'
+        ? payload.error
+        : 'Layanan scan sedang bermasalah. Silakan coba lagi atau isi manual.'
+    )
+  }
+
+  const result = receiptScanSchema.safeParse(payload)
+  if (!result.success) {
+    throw new ScanError('Data struk tidak berhasil dibaca. Silakan coba lagi atau isi manual.')
+  }
+  return result.data
+}
 
 export function useScanReceipt() {
   const [loading, setLoading] = useState<boolean>(false)
@@ -15,11 +56,6 @@ export function useScanReceipt() {
     setStatusText('Memulai pembacaan gambar...')
 
     try {
-      const apiKey = import.meta.env.VITE_DEEPSEEK_API_KEY
-      if (!apiKey || apiKey.trim() === '') {
-        throw new Error('API key tidak ditemukan. Pastikan VITE_DEEPSEEK_API_KEY telah diatur di environment variable.')
-      }
-
       setStatusText('Membaca teks dari gambar (OCR)...')
       
       // 1. Run Tesseract OCR with CDN workerPath & corePath to avoid CSP blob worker issues
@@ -35,76 +71,19 @@ export function useScanReceipt() {
 
       const extractedText = ocrResult.data.text?.trim()
       if (!extractedText) {
-        throw new Error('Teks dari struk tidak terdeteksi. Silakan coba foto yang lebih jelas.')
+        throw new ScanError('Teks dari struk tidak terdeteksi. Silakan coba foto yang lebih jelas.')
       }
 
       setStatusText('Mengekstrak data transaksi dengan AI...')
       setProgress(100)
 
-      // 2. DeepSeek API call
-      const todayStr = new Date().toISOString().split('T')[0]
-      const promptText = `Ekstrak informasi dari teks struk ini: ${extractedText}. Berikan JSON: amount (number), date (YYYY-MM-DD), description (string). Jika tanggal tidak ditemukan di struk, gunakan tanggal hari ini (${todayStr}).`
-
-      const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey.trim()}`,
-        },
-        body: JSON.stringify({
-          model: 'deepseek-chat',
-          messages: [
-            {
-              role: 'system',
-              content: 'Kamu adalah asisten AI pengekstrak data struk transaksi. Selalu kembalikan respon HANYA berupa JSON valid tanpa format markdown atau penjelasan teks tambahan.',
-            },
-            {
-              role: 'user',
-              content: promptText,
-            },
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.1,
-        }),
-      })
-
-      if (!response.ok) {
-        let errMessage = `Gagal menghubungi DeepSeek API (Status: ${response.status})`
-        try {
-          const errData = await response.json()
-          if (errData?.error?.message) {
-            errMessage = errData.error.message
-          }
-        } catch {
-          // ignore json parse error on response failure
-        }
-        throw new Error(errMessage)
-      }
-
-      const resData = await response.json()
-      const rawContent = resData.choices?.[0]?.message?.content || ''
-
-      if (!rawContent) {
-        throw new Error('Respon dari AI kosong.')
-      }
-
-      // Clean string from markdown ```json ``` wrappers if present
-      const cleanJsonString = rawContent.replace(/```json\s?|\s?```/g, '').trim()
-      const parsedJson = JSON.parse(cleanJsonString)
-
-      // Validate & format output
-      const result: ReceiptScanData = receiptScanSchema.parse({
-        amount: typeof parsedJson.amount === 'number' ? parsedJson.amount : Number(parsedJson.amount) || 0,
-        date: typeof parsedJson.date === 'string' && parsedJson.date ? parsedJson.date : todayStr,
-        description: typeof parsedJson.description === 'string' && parsedJson.description ? parsedJson.description : 'Struk Transaksi',
-      })
-
-      return result
+      // 2. Ekstraksi data lewat server
+      return await requestExtraction(extractedText)
     } catch (err: unknown) {
-      let errorMessage = 'Terjadi kesalahan saat memproses scan struk.'
-      if (err instanceof Error) {
-        errorMessage = err.message
-      }
+      const errorMessage =
+        err instanceof ScanError
+          ? err.message
+          : 'Terjadi kesalahan saat memproses scan struk. Silakan coba lagi atau isi manual.'
       setError(errorMessage)
       throw new Error(errorMessage)
     } finally {
